@@ -1,3 +1,4 @@
+import 'package:immich_mobile/data/db/main/dao/local_deletion.dart';
 import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/asset_edit.model.dart';
@@ -22,6 +23,7 @@ class AssetService {
   final AssetApiRepository _apiRepository;
   final AssetMediaRepository _mediaRepository;
   final TrashedLocalAssetRepository _trashedLocalRepository;
+  final LocalDeletionRepository _localDeletionRepository;
 
   const AssetService({
     required this._remoteRepository,
@@ -30,6 +32,7 @@ class AssetService {
     required this._apiRepository,
     required this._mediaRepository,
     required this._trashedLocalRepository,
+    required this._localDeletionRepository,
   });
 
   Future<BaseAsset?> getAsset(BaseAsset asset) {
@@ -181,7 +184,10 @@ class AssetService {
       return 0;
     }
 
-    final deletedIds = await _mediaRepository.deleteAll(localIds, trash: trash);
+    final deletedIds = await _localDeletionRepository.deleteWithExclusion(
+      localIds,
+      () => _mediaRepository.deleteAll(localIds, trash: trash),
+    );
     if (deletedIds.isEmpty) {
       return 0;
     }

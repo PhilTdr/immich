@@ -143,7 +143,10 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
     }
     _ref.read(websocketProvider.notifier).connect();
 
+    await _ref.read(galleryPermissionNotifier.notifier).getGalleryPermissionStatus();
+
     final isAlbumLinkedSyncEnable = _ref.read(appConfigProvider).backup.syncAlbums;
+    final isLocalDeletionSyncEnabled = _ref.read(appConfigProvider).backup.syncLocalDeletions;
 
     try {
       bool syncSuccess = false;
@@ -170,13 +173,15 @@ class AppLifeCycleNotifier extends StateNotifier<AppLifeCycleEnum> {
       if (isAlbumLinkedSyncEnable) {
         await _safeRun(backgroundManager.syncLinkedAlbum, "syncLinkedAlbum");
       }
+
+      if (isLocalDeletionSyncEnabled) {
+        await _safeRun(backgroundManager.flushLocalDeletions, "flushLocalDeletions");
+      }
     } catch (e, stackTrace) {
       _log.severe("Error during background sync", e, stackTrace);
     }
 
     await _ref.read(notificationPermissionProvider.notifier).getNotificationPermission();
-
-    await _ref.read(galleryPermissionNotifier.notifier).getGalleryPermissionStatus();
   }
 
   Future<void> _resumeBackup() async {

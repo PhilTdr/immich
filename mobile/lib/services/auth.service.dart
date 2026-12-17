@@ -102,6 +102,7 @@ class AuthService {
       });
 
       await SettingsRepository.instance.write(SettingsKey.backupEnabled, false);
+      await SettingsRepository.instance.write(SettingsKey.backupSyncLocalDeletions, false);
     }
   }
 

@@ -1,8 +1,10 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
+import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/local_sync.service.dart';
@@ -70,6 +72,8 @@ void main() {
       trashedLocalAssetRepository: mockTrashedLocalAssetRepository,
       assetMediaRepository: mockAssetMediaRepository,
       permissionRepository: mockPermissionRepository,
+      devicePermissionService: MockDevicePermissionService(),
+      localDeletionRepository: MockLocalDeletionRepository(),
       nativeSyncApi: mockNativeSyncApi,
     );
 
@@ -104,6 +108,26 @@ void main() {
       await sut.sync();
 
       verifyNever(() => mockNativeSyncApi.getTrashedAssets());
+    });
+
+    test('still calls getMediaChanges when syncTrashedAssets fails', () async {
+      await Store.put(StoreKey.manageLocalMediaAndroid, true);
+      when(() => mockPermissionRepository.hasManageMediaPermission()).thenAnswer((_) async => true);
+      when(() => mockNativeSyncApi.getTrashedAssets()).thenThrow(PlatformException(code: 'deleteWithIds failed'));
+
+      await sut.sync();
+
+      verify(() => mockNativeSyncApi.getMediaChanges()).called(1);
+    });
+
+    test('skips getMediaChanges when syncTrashedAssets is cancelled', () async {
+      await Store.put(StoreKey.manageLocalMediaAndroid, true);
+      when(() => mockPermissionRepository.hasManageMediaPermission()).thenAnswer((_) async => true);
+      when(() => mockNativeSyncApi.getTrashedAssets()).thenThrow(PlatformException(code: 'SYNC_CANCELLED'));
+
+      await sut.sync();
+
+      verifyNever(() => mockNativeSyncApi.getMediaChanges());
     });
 
     test('skips syncTrashedAssets on non-Android platforms', () async {
@@ -213,6 +237,33 @@ void main() {
 
       verifyNever(() => mockAssetMediaRepository.deleteAll(any()));
       verifyNever(() => mockTrashedLocalAssetRepository.trashLocalAsset(any()));
+    });
+  });
+
+  group('LocalSyncService - checkAddition', () {
+    test('falls back to a full sync when a new asset is already known', () async {
+      final dbAlbum = LocalAlbum(id: 'camera', name: 'Camera', updatedAt: DateTime.utc(2024), assetCount: 1);
+      final knownAsset = PlatformAsset(
+        id: 'known',
+        name: 'known.jpg',
+        type: AssetType.image.index,
+        durationMs: 0,
+        orientation: 0,
+        isFavorite: false,
+        playbackStyle: PlatformAssetPlaybackStyle.image,
+      );
+      final deviceAlbumWithOneMoreAsset = dbAlbum.copyWith(assetCount: dbAlbum.assetCount + 1);
+      registerFallbackValue(dbAlbum);
+      when(() => mockLocalAlbumRepository.upsert(any(), toUpsert: any(named: 'toUpsert'))).thenAnswer((_) async {});
+      when(() => mockLocalAlbumRepository.getAssetIds('camera')).thenAnswer((_) async => [knownAsset.id]);
+      when(() => mockNativeSyncApi.getAssetsCountSince('camera', any())).thenAnswer((_) async => 1);
+      when(
+        () => mockNativeSyncApi.getAssetsForAlbum('camera', updatedTimeCond: any(named: 'updatedTimeCond')),
+      ).thenAnswer((_) async => [knownAsset]);
+
+      final isSynced = await sut.checkAddition(dbAlbum, deviceAlbumWithOneMoreAsset);
+
+      expect(isSynced, isFalse);
     });
   });
 

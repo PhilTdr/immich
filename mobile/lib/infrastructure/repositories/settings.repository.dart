@@ -54,6 +54,10 @@ class SettingsRepository extends CachedKeyValueRepository<SettingsKey, AppConfig
 
   AppConfig get appConfig => snapshot;
 
+  static void dispose() {
+    _instance = null;
+  }
+
   Future<void> clear(Iterable<SettingsKey> keys) async {
     if (keys.isEmpty) {
       return;
