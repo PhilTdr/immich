@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/constants/enums.dart';
+import 'package:immich_mobile/domain/models/album/local_album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/infrastructure/repositories/local_asset.repository.dart';
 import 'package:immich_mobile/utils/option.dart';
@@ -632,6 +633,34 @@ void main() {
       await sut.reconcileHashesFromCloudId();
       final updated = await sut.getById(localAsset.id);
       expect(updated?.checksum, isNull);
+    });
+  });
+
+  group('getAssetsFromBackupAlbums', () {
+    late String userId;
+
+    setUp(() async {
+      userId = (await ctx.newUser()).id;
+    });
+
+    test('exclude assets trashed by the local deletion sync', () async {
+      final album = await ctx.newLocalAlbum(backupSelection: BackupSelection.selected);
+
+      // directly trashed on server
+      final remote = await ctx.newRemoteAsset(ownerId: userId, deletedAt: DateTime(2024));
+      final local = await ctx.newLocalAsset(checksum: remote.checksum);
+      await ctx.newLocalAlbumAsset(albumId: album.id, assetId: local.id);
+
+      // Trashed by local deletion sync -> trashed on server
+      final syncedRemote = await ctx.newRemoteAsset(ownerId: userId, deletedAt: DateTime(2024));
+      final syncedLocal = await ctx.newLocalAsset(checksum: syncedRemote.checksum);
+      await ctx.newLocalAlbumAsset(albumId: album.id, assetId: syncedLocal.id);
+      await ctx.newLocalDeletion(remoteId: syncedRemote.id, ownerId: userId, trashedAt: DateTime(2024));
+
+      final result = await sut.getAssetsFromBackupAlbums([remote.id, syncedRemote.id]);
+      final ids = result.values.expand((assets) => assets).map((a) => a.id);
+
+      expect(ids, [local.id]);
     });
   });
 

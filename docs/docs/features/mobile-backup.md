@@ -54,6 +54,21 @@ When enabled, Immich automatically creates albums on the server that mirror the 
 
 This is a one-way sync from your device to the server. You can enable this feature at any time and use the **Reorganize into album** button to backfill existing uploads into their corresponding albums.
 
+### Sync deleted photos and videos
+
+With **Deleted on device** enabled in the backup options, photos and videos that are deleted or moved out of the albums selected for backup, are moved to the server trash as well. This covers all deletions/moves outside of Immich, like in the system gallery or a file manager. The option is off by default and needs full access to the photo library.
+
+- Deletions appear under **Deletions** on the backup page and sync after 15 minutes. 50 or more at once need your confirmation first.
+- Undo: restore the photo on the same device or move it back into a backed-up album while the server copy is still in the trash.
+- Moving a photo out of your backed-up albums (new folder, SD card, `.nomedia` folder) is also a deletion. Moving between backed-up albums is not.
+- Photos Immich removes itself, e.g. with [Free Up Space](/features/mobile-app#free-up-space), stay on the server.
+- The server copy is trashed even if another device still has the photo.
+- iOS: deletions in iCloud Shared Albums only sync with **Deleted in iCloud Shared Albums** on, since other members can remove photos there too.
+
+:::warning Hidden photos on iOS
+Apps can't see hidden photos while the Hidden album is locked, which is the default. A backed-up photo that you hide therefore counts as deleted.
+:::
+
 ## Platform specific features
 
 ### Android

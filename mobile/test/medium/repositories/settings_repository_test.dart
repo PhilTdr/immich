@@ -153,4 +153,24 @@ void main() {
       await expectation;
     });
   });
+
+  group('dispose', () {
+    test('ensureInitialized binds to the new DB after a dispose', () async {
+      final other = MediumRepositoryContext();
+      Future<void> rebindSingletonForOtherTests() async {
+        SettingsRepository.instance.dispose();
+        sut = await SettingsRepository.ensureInitialized(ctx.db);
+        await other.dispose();
+      }
+
+      addTearDown(rebindSingletonForOtherTests);
+
+      sut.dispose();
+      final rebound = await SettingsRepository.ensureInitialized(other.db);
+      await rebound.write(.themeMode, ThemeMode.dark);
+
+      expect(await other.db.select(other.db.settingsEntity).get(), hasLength(1));
+      expect(await ctx.db.select(ctx.db.settingsEntity).get(), isEmpty);
+    });
+  });
 }

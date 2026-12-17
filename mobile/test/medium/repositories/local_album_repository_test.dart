@@ -21,6 +21,23 @@ void main() {
     await ctx.dispose();
   });
 
+  group('updateAll', () {
+    test('ignores a newer updatedAt for iOS shared albums', () async {
+      final oldDate = DateTime.utc(2025);
+      final newDate = DateTime.utc(2026);
+      await ctx.newLocalAlbum(id: 'shared', updatedAt: oldDate, isIosSharedAlbum: true);
+      await ctx.newLocalAlbum(id: 'library', updatedAt: oldDate);
+
+      await sut.updateAll([
+        LocalAlbum(id: 'shared', name: 'Shared', updatedAt: newDate, isIosSharedAlbum: true),
+        LocalAlbum(id: 'library', name: 'Library', updatedAt: newDate),
+      ]);
+
+      final updatedAt = {for (final album in await sut.getAll()) album.id: album.updatedAt.toUtc()};
+      expect(updatedAt, {'shared': oldDate, 'library': newDate});
+    });
+  });
+
   group('upsert', () {
     final album = LocalAlbum(id: 'album', name: 'Camera', updatedAt: DateTime(2024));
 
@@ -102,6 +119,41 @@ void main() {
       await assets.updatePreviousChecksum('edited', 'b');
       await sut.upsert(album, toUpsert: [_localAsset('edited', updatedAt: DateTime(2026))]);
       expect(await row('edited'), (checksum: null, previousChecksum: 'b'));
+    });
+
+    test('android: keeps moved asset when deleted from old album', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final target = LocalAlbum(id: 'target', name: 'Summer', updatedAt: DateTime(2024));
+
+      await sut.upsert(album, toUpsert: [_localAsset('moved'), _localAsset('other')]);
+      await sut.upsert(target, toUpsert: [_localAsset('moved')]);
+      await sut.upsert(album, toDelete: ['moved', 'other']);
+
+      expect(await sut.getAssetIds(album.id), isEmpty);
+      expect(await sut.getAssetIds(target.id), ['moved']);
+      expect((await ctx.db.managers.localAssetEntity.get()).map((row) => row.id), ['moved']);
+    });
+  });
+
+  group('deleteAlbum', () {
+    test('android: keeps a moved asset when the old album is deleted', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+
+      final album = LocalAlbum(
+        id: 'source',
+        name: 'Camera',
+        updatedAt: DateTime(2024),
+        backupSelection: BackupSelection.selected,
+      );
+      final target = LocalAlbum(id: 'target', name: 'Summer', updatedAt: DateTime(2024));
+
+      await sut.upsert(album, toUpsert: [_localAsset('moved'), _localAsset('other')]);
+      await sut.upsert(target, toUpsert: [_localAsset('moved')]);
+      await sut.deleteAlbum(album.id);
+
+      expect(await sut.getAssetIds(album.id), isEmpty);
+      expect(await sut.getAssetIds(target.id), ['moved']);
+      expect((await ctx.db.managers.localAssetEntity.get()).map((row) => row.id), ['moved']);
     });
   });
 
